@@ -1,7 +1,7 @@
 ---
-title: "Health Insurance"
-author: "Immanuel Albrecht"
-date: "`r lubridate::today()`"
+title: 'Health Insurance' # Title
+author: 'Immanuel Albrecht' # Author
+date: '`r format(Sys.Date(), "%d.%m.%Y")`' # Date
 header-includes:
   - \newcommand{\thesubtitle}{Kostenbeteiligung} # Untertitel
   - \newcommand{\theversion}{}              # Version
@@ -25,10 +25,10 @@ header-includes:
   - >
     \usepackage{lastpage}
     \pagestyle{fancy}
-    \fancyhead[L]{\thetitle}
-    \fancyhead[C]{\thesubtitle}
-    \fancyhead[R]{\thedate}
-    \fancyfoot[L]{\theauthor}
+    \fancyhead[L]{\thetitle : \thesubtitle}
+    \fancyhead[C]{}
+    \fancyhead[R]{\theauthor}
+    \fancyfoot[L]{\thedate}
     \fancyfoot[C]{\theclassification}
     \fancyfoot[R]{\thepage{}/\pageref{LastPage}}
     \setlength{\headheight}{40pt}
@@ -47,11 +47,36 @@ output:
     number_sections: false
 ---
 
-# Introduction
 
-In this assignment, you will debug some R functions for working with DNA
-sequences.
+
+# Aufgabe 1
+
+> Überprüfen Sie (ausgehend von den Bruttoleistungen, Variable `betrag`) die Kostenbeteiligung im aggregierten Datensatz `daten_vrl_one.csv`, indem Sie das aktuelle Kostenbeteiligungssystem der OKP anwenden.
 
 \clearpage
 
-# Second Chapter
+# Aufgabe 2
+
+> Es sollen drei Varianten geprüft werden um die Kostenbeteiligung anzuheben:
+>
+> a. Erhöhung aller Franchisen um 500 CHF
+> b. Erhöhung des Selbstbehalts von 10% auf 20%
+> c. Erhöhung des maximalen Selbstbehalts von 700 CHF auf 1'000 CHF bzw. bei Kindern von 350 CHF auf 500 CHF.
+>
+> Berechnen Sie je die Auswirkung der einzelnen Änderungen fürs Jahr 2016. Was sind die Auswirkungen auf die Kostenbeteiligung 2016, wenn alle drei Massnahmen gleichzeitig umgesetzt werden?
+
+\clearpage
+
+# Aufgabe 3
+
+> Berechnen Sie den Rabatt, den Sie für die Wahlfranchise 2500 (gegenüber der ordentlichen Franchise 300) gewähren können (über alle 4 Jahre zusammen und ungeachtet des gesetzlich vorgegebenen Maximalrabatts).
+
+\clearpage
+
+# Aufgabe 4
+
+> Den effektiv gewährten Franchiserabatt für Franchise 2500 zu eruieren ist aufwändig. Verfahren Sie deshalb nach dem folgenden, vereinfachten Verfahren:
+>
+> - Berechnen Sie die durchschnittliche Grundprämie (Erwachsene `agr=A`, Franchise 300, Modell `trad`, mit Unfall `unfc=S`) über alle 4 Jahre
+> - Berechnen Sie die durchschnittliche Prämie für die Wahlfranchise 2500 (Erwachsene `agr=A`, Franchise 2500, Modell `trad`, mit Unfall `unfc=S`) über alle 4 Jahre
+> - Vergleichen Sie die beiden Durchschnittsprämien und leiten Sie daraus (grob) den gewährten Franchiserabatt her.
