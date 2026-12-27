@@ -59,19 +59,21 @@ library(tidyverse)
 Die Kostenbeteiligung wird je Behandlungsjahr und Versichertennummer aus den
 Bruttoleistungen, dem Franchisenbetrag und der Altersklasse hergeleitet
 
-```{r daten-laden}
+```{r kobe-ueberpruefen}
 one <- nanoparquet::read_parquet("../daten/dvrl_one.parquet") |>
-  as_tibble()
+  as_tibble() |>
+  mutate(franchise = as.numeric(as.character(franchise)))
+
+sb <- 0.1
+max_sb_k <- 350
+max_sb_erw <- 700
 
 kobe_check <- one |>
   mutate(
-    kobe_fra = pmin(betrag, as.numeric(as.character(franchise))),
-    max_sb = if_else(agr == 'K', 350, 700),
-    kobe_sb = pmin(0.1 * (betrag - kobe_fra), max_sb),
-    kobe_delta = kobe - kobe_fra - kobe_sb
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_delta = kobe - kobe_fra - kobe_sb # Differenz zum gegebenen Kobe-Wert
   )
-
-View(kobe_check)
 
 max(abs(kobe_check$kobe_delta))
 ```
@@ -92,7 +94,143 @@ berechnet worden.
 >
 > Berechnen Sie je die Auswirkung der einzelnen Änderungen fürs Jahr 2016. Was sind die Auswirkungen auf die Kostenbeteiligung 2016, wenn alle drei Massnahmen gleichzeitig umgesetzt werden?
 
+## Erhöhung aller Franchisen um 500
 
+```{r kobe-fra-plus-500}
+sb <- 0.1
+max_sb_k <- 350
+max_sb_erw <- 700
+
+one_2a <- one |>
+  mutate(franchise = franchise + 500) |>
+  mutate(
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_neu = kobe_fra + kobe_sb,
+    kobe_delta = kobe_neu - kobe,
+    netto_neu = betrag - kobe_neu,
+    netto_delta = netto_neu - netto
+  )
+
+one_2a_res <- one_2a |>
+  filter(behj == 2016) |>
+  summarise(
+    across(
+      c(betrag, kobe, kobe_neu, kobe_delta, netto, netto_neu, netto_delta),
+      sum
+    ),
+    .by = behj
+  )
+
+one_2a_res
+```
+
+Die Kobe fallen um
+`r formatC(one_2a_res$kobe_delta, format = "f", digits = 2, big.mark = "'")`
+CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
+
+## Erhöhung des Selbstbehalts auf 20%
+
+```{r kobe-sb-20-pct}
+sb <- 0.2
+max_sb_k <- 350
+max_sb_erw <- 700
+
+one_2b <- one |>
+  mutate(
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_neu = kobe_fra + kobe_sb,
+    kobe_delta = kobe_neu - kobe,
+    netto_neu = betrag - kobe_neu,
+    netto_delta = netto_neu - netto
+  )
+
+one_2b_res <- one_2b |>
+  filter(behj == 2016) |>
+  summarise(
+    across(
+      c(betrag, kobe, kobe_neu, kobe_delta, netto, netto_neu, netto_delta),
+      sum
+    ),
+    .by = behj
+  )
+
+one_2b_res
+```
+
+Die Kobe fallen um
+`r formatC(one_2b_res$kobe_delta, format = "f", digits = 2, big.mark = "'")`
+CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
+
+## Erhöhung des maximalen Selbsbehalts
+
+```{r kobe-sb-max}
+sb <- 0.1
+max_sb_k <- 500
+max_sb_erw <- 1000
+
+one_2c <- one |>
+  mutate(
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_neu = kobe_fra + kobe_sb,
+    kobe_delta = kobe_neu - kobe,
+    netto_neu = betrag - kobe_neu,
+    netto_delta = netto_neu - netto
+  )
+
+one_2c_res <- one_2c |>
+  filter(behj == 2016) |>
+  summarise(
+    across(
+      c(betrag, kobe, kobe_neu, kobe_delta, netto, netto_neu, netto_delta),
+      sum
+    ),
+    .by = behj
+  )
+
+one_2c_res
+```
+
+Die Kobe fallen um
+`r formatC(one_2c_res$kobe_delta, format = "f", digits = 2, big.mark = "'")`
+CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
+
+## Alle Anpassungen gleichzeitig
+
+```{r kobe-alle}
+sb <- 0.2
+max_sb_k <- 500
+max_sb_erw <- 1000
+
+one_2abc <- one |>
+  mutate(franchise = franchise + 500) |>
+  mutate(
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_neu = kobe_fra + kobe_sb,
+    kobe_delta = kobe_neu - kobe,
+    netto_neu = betrag - kobe_neu,
+    netto_delta = netto_neu - netto
+  )
+
+one_2abc_res <- one_2abc |>
+  filter(behj == 2016) |>
+  summarise(
+    across(
+      c(betrag, kobe, kobe_neu, kobe_delta, netto, netto_neu, netto_delta),
+      sum
+    ),
+    .by = behj
+  )
+
+one_2abc_res
+```
+
+Die Kobe fallen um
+`r formatC(one_2abc_res$kobe_delta, format = "f", digits = 2, big.mark = "'")`
+CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
 
 \clearpage
 
