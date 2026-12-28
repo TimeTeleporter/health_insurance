@@ -238,6 +238,62 @@ CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
 
 > Berechnen Sie den Rabatt, den Sie für die Wahlfranchise 2500 (gegenüber der ordentlichen Franchise 300) gewähren können (über alle 4 Jahre zusammen und ungeachtet des gesetzlich vorgegebenen Maximalrabatts).
 
+Der maximale Franchisenrabatt wäre 1540 CHF (70% von 2200).
+Ungeachtet dessen berechnet sich der Rabatt, den man für die Franchise 2500
+anhand der Jahre 2013 bis 2016 gewähren kann, folgendermassen:
+
+Als Kollektiv dienen alle Versicherten, für welche die Franchisen 300 und 2500
+wählbar sind, also Erwachsene und junge Erwachsene (`agr` A und J), und zwar
+unabhängig von der tatsächlich gewählten Franchise. Auf die Bruttoleistungen
+jedes Versicherten wird einmal die Franchise 300 und einmal die Franchise 2500
+angewendet, mit Selbstbehalt 10% und maximalem Selbstbehalt 700 CHF.
+
+Mit der durchschnittlichen Kostenbeteiligung $k(f)$ und den durchschnittlichen
+Leistungen $s$ ist der Reduktionsfaktor $r(f) = 1 - k(f)/s$ (Skript, Formel 35).
+Der Rabatt der Franchise 2500 gegenüber der Franchise 300 ist dann
+
+$$
+\text{Rabatt} = 1 - \frac{r(2500)}{r(300)} = \frac{k(2500) - k(300)}{s - k(300)}.
+$$
+
+Gemäss Skript wird der Anteil der Kostenbeteiligung besser am Aufwand inklusive
+Risikoausgleich gemessen. Da `ra` positiv ist, wenn der Versicherer einen
+Beitrag erhält, ist der Aufwand `betrag - ra`.
+
+```{r rabatt-2500}
+sb <- 0.1
+max_sb_erw <- 700
+
+one_3 <- one |>
+  filter(agr != 'K') |>
+  mutate(
+    aufwand = betrag - ra,
+    kobe_300 = pmin(betrag, 300) + pmin(sb * (betrag - pmin(betrag, 300)), max_sb_erw),
+    kobe_2500 = pmin(betrag, 2500) + pmin(sb * (betrag - pmin(betrag, 2500)), max_sb_erw)
+  )
+
+one_3_res <- one_3 |>
+  summarise(across(c(bestand, betrag, aufwand, kobe_300, kobe_2500), sum)) |>
+  mutate(
+    rabatt_leistungen = (kobe_2500 - kobe_300) / (betrag - kobe_300),
+    rabatt_aufwand = (kobe_2500 - kobe_300) / (aufwand - kobe_300),
+    rabatt_chf = (kobe_2500 - kobe_300) / bestand # je Versichertenjahr
+  )
+
+one_3_res
+```
+
+Gemessen an den Leistungen kann für die Franchise 2500 ein Rabatt von
+`r formatC(100 * one_3_res$rabatt_leistungen, format = "f", digits = 1)`%
+gewährt werden, gemessen am Aufwand inklusive Risikoausgleich ein Rabatt von
+`r formatC(100 * one_3_res$rabatt_aufwand, format = "f", digits = 1)`%.
+In Franken entspricht das einer zusätzlichen Kostenbeteiligung von
+`r formatC(one_3_res$rabatt_chf, format = "f", digits = 2, big.mark = "'")`
+CHF je Versichertenjahr, was unter dem gesetzlichen Maximalrabatt von 1'540 CHF
+liegt.
+
+
+
 \clearpage
 
 # Aufgabe 4
