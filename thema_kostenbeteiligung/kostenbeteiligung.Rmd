@@ -238,27 +238,26 @@ CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
 
 > Berechnen Sie den Rabatt, den Sie für die Wahlfranchise 2500 (gegenüber der ordentlichen Franchise 300) gewähren können (über alle 4 Jahre zusammen und ungeachtet des gesetzlich vorgegebenen Maximalrabatts).
 
-Der maximale Franchisenrabatt wäre 1540 CHF (70% von 2200).
-Ungeachtet dessen berechnet sich der Rabatt, den man für die Franchise 2500
-anhand der Jahre 2013 bis 2016 gewähren kann, folgendermassen:
+Als Kollektiv dienen alle Erwachsenen und junge Erwachsene (`agr` A und J),
+unabhängig von der tatsächlich gewählten Franchise.
+Auf die Bruttoleistungen jedes Versicherten wird einmal die Franchise 300 und
+einmal die Franchise 2500 angewendet und die Kostenbeteiligung berechnet.
 
-Als Kollektiv dienen alle Versicherten, für welche die Franchisen 300 und 2500
-wählbar sind, also Erwachsene und junge Erwachsene (`agr` A und J), und zwar
-unabhängig von der tatsächlich gewählten Franchise. Auf die Bruttoleistungen
-jedes Versicherten wird einmal die Franchise 300 und einmal die Franchise 2500
-angewendet, mit Selbstbehalt 10% und maximalem Selbstbehalt 700 CHF.
+Der Reduktionsfaktor ergibt sich aus der durchschnittlichen Kostenbeteiligung
+$k(f)$ den durchschnittlichen Leistungen $s$,
 
-Mit der durchschnittlichen Kostenbeteiligung $k(f)$ und den durchschnittlichen
-Leistungen $s$ ist der Reduktionsfaktor $r(f) = 1 - k(f)/s$ (Skript, Formel 35).
+$$
+r(f) = 1 - k(f)/s.
+$$
+
 Der Rabatt der Franchise 2500 gegenüber der Franchise 300 ist dann
 
 $$
 \text{Rabatt} = 1 - \frac{r(2500)}{r(300)} = \frac{k(2500) - k(300)}{s - k(300)}.
 $$
 
-Gemäss Skript wird der Anteil der Kostenbeteiligung besser am Aufwand inklusive
-Risikoausgleich gemessen. Da `ra` positiv ist, wenn der Versicherer einen
-Beitrag erhält, ist der Aufwand `betrag - ra`.
+Der Anteil der Kostenbeteiligung kann auch anhand Aufwand inklusive
+Risikoausgleich (`betrag - ra`) gemessen werden.
 
 ```{r rabatt-2500}
 sb <- 0.1
@@ -289,10 +288,7 @@ gewährt werden, gemessen am Aufwand inklusive Risikoausgleich ein Rabatt von
 `r formatC(100 * one_3_res$rabatt_aufwand, format = "f", digits = 1)`%.
 In Franken entspricht das einer zusätzlichen Kostenbeteiligung von
 `r formatC(one_3_res$rabatt_chf, format = "f", digits = 2, big.mark = "'")`
-CHF je Versichertenjahr, was unter dem gesetzlichen Maximalrabatt von 1'540 CHF
-liegt.
-
-
+CHF pro Jahr.
 
 \clearpage
 
@@ -303,3 +299,36 @@ liegt.
 > - Berechnen Sie die durchschnittliche Grundprämie (Erwachsene `agr=A`, Franchise 300, Modell `trad`, mit Unfall `unfc=S`) über alle 4 Jahre
 > - Berechnen Sie die durchschnittliche Prämie für die Wahlfranchise 2500 (Erwachsene `agr=A`, Franchise 2500, Modell `trad`, mit Unfall `unfc=S`) über alle 4 Jahre
 > - Vergleichen Sie die beiden Durchschnittsprämien und leiten Sie daraus (grob) den gewährten Franchiserabatt her.
+
+```{r rabatt-effektiv}
+one_4 <- one |>
+  filter(agr == 'A', model == 'trad', unfc == 'S', franchise %in% c(300, 2500))
+
+one_4_res <- one_4 |>
+  summarise(
+    bestand = sum(bestand),
+    praemie = sum(praemie) / sum(bestand),
+    .by = franchise
+  ) |>
+  arrange(franchise)
+
+one_4_res
+
+p_300 <- one_4_res$praemie[one_4_res$franchise == 300]
+p_2500 <- one_4_res$praemie[one_4_res$franchise == 2500]
+rabatt_4 <- 1 - p_2500 / p_300
+
+rabatt_4
+```
+
+Über alle 4 Jahre beträgt die durchschnittliche Grundprämie (Franchise 300)
+`r formatC(p_300, format = "f", digits = 2, big.mark = "'")` CHF und die
+durchschnittliche Prämie für die Franchise 2500
+`r formatC(p_2500, format = "f", digits = 2, big.mark = "'")` CHF. Daraus
+ergibt sich grob ein gewährter Franchisenrabatt von
+`r formatC(100 * rabatt_4, format = "f", digits = 1)`%.
+Er liegt über dem in Aufgabe 3 aus der Kostenbeteiligung hergeleiteten Rabatt von
+`r formatC(100 * one_3_res$rabatt_aufwand, format = "f", digits = 1)`%
+nach Aufwand oder
+`r formatC(100 * one_3_res$rabatt_leistungen, format = "f", digits = 1)`%
+nach Leistungen.
