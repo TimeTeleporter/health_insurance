@@ -1,0 +1,87 @@
+---
+title: 'Health Insurance' # Title
+author: 'Immanuel Albrecht' # Author
+date: '`r format(Sys.Date(), "%d.%m.%Y")`' # Date
+header-includes:
+  - \newcommand{\thesubtitle}{Leistungsprognose} # Untertitel
+  - \newcommand{\theversion}{}              # Version
+  - \newcommand{\theclassification}{}       # Klassifizierung
+  - >
+    \usepackage[ngerman]{babel}
+    \usepackage{titling}
+    \definecolor{Dunkelblau}{RGB}{0,32,96}
+    \definecolor{Hellblau}{RGB}{0,176,240}
+    \usepackage{sectsty}
+    \sectionfont{\color{Dunkelblau}}
+    \subsectionfont{\color{Dunkelblau}}
+    \subsubsectionfont{\color{Dunkelblau}}
+    \usepackage{helvet}
+    \renewcommand*\familydefault{\sfdefault}
+    \usepackage[T1]{fontenc}
+    \usepackage{fancyhdr}
+    \usepackage{tabularx}
+    \usepackage{subfig}
+  # \usepackage[section]{placeins}
+  - >
+    \usepackage{lastpage}
+    \pagestyle{fancy}
+    \fancyhead[L]{\thetitle : \thesubtitle}
+    \fancyhead[C]{}
+    \fancyhead[R]{\theauthor}
+    \fancyfoot[L]{\thedate}
+    \fancyfoot[C]{\theclassification}
+    \fancyfoot[R]{\thepage{}/\pageref{LastPage}}
+    \setlength{\headheight}{40pt}
+    \fancypagestyle{firstpage}{\fancyhead{}\renewcommand{\headrulewidth}{0pt}}
+    \renewcommand{\maketitle}{
+    \thispagestyle{firstpage}
+    \textbf{\color{Dunkelblau} \LARGE \thetitle}\newline
+    
+    \textbf{\color{Hellblau} \LARGE \thesubtitle}\newline
+    \rule{\linewidth}{0.4pt}
+    }
+output:
+  bookdown::pdf_document2:
+    keep_tex: false
+    toc: false
+    number_sections: false
+---
+
+```{r init, include=FALSE}
+library(tidyverse)
+```
+
+
+# Aufgabe
+
+> Im Datensatz `daten_vrl-17.csv`, der ebenfalls im Ordner «Übungen Datensatz» abgelegt ist und dessen Variablen gleich definiert sind wie jene von `daten_vrl.csv`, finden Sie die Deckungsdaten für das Jahr 2017. In diesem Datensatz gibt es somit nur Informationen zum Bestand, es fehlen hingegen Angaben zur Prämie, zum Risikoausgleich und zu den Leistungen.
+>
+> Erstellen Sie, basierend auf den Informationen der 4 Vorjahre, eine Prognose der Bruttoleistungen fürs Jahr 2017. Verwenden Sie dazu
+>
+> - eine Methode aus dem Skript, oder
+> - seien Sie kreativ und «erfinden» Sie eine eigene Methode.
+> - Plausibilisieren Sie Ihre Prognose auf eine einfache Weise.
+>
+> Falls Sie für Ihr Modell eine Branchenteuerung brauchen, rechnen Sie mit durchschnittlich 3% pro Jahr.
+>
+> Bemerkung: Aus der Vorlesung wissen Sie, dass es nicht trivial ist, ein Modell zu finden, welches den gewünschten statistischen Anforderungen (Verteilungsannahmen, Heteroskedastizität, etc.) gerecht wird. Um ein wirklich gutes Modell zu erstellen, braucht es viel Erfahrung, viel Zeit und auch deutlich mehr Daten, als im vorliegenden Datensatz zur Verfügung stehen. Sie dürfen sich also durchaus mit einfachen und / oder nicht perfekten Modellen begnügen. Beschreiben Sie aber kurz, wo die Probleme liegen.
+
+## Daten einlesen
+
+```{r daten}
+# Bestand, Merkmale und Leistungen 2013-2016, eine Zeile je vnr und behj
+one <- nanoparquet::read_parquet("../daten/dvrl_one.parquet") |>
+  as_tibble() |>
+  mutate(franchise = as.numeric(as.character(franchise)))
+
+# Leistungen 2013-2016 zusätzlich nach Abrechnungsjahr (für die Abwicklung)
+vrl <- nanoparquet::read_parquet("../daten/dvrl.parquet") |>
+  as_tibble()
+
+# Bestand 2017, ohne Leistungen
+one_17 <- read.csv2("../daten/daten_vrl-17.csv") |>
+  as_tibble()
+```
+
+## Daten vorbereiten
+
