@@ -243,15 +243,19 @@ Gegenüber den korrigierten Durchschnittsleistungen 2016 (4'027.11 CHF) ist das
 eine Abnahme um 5.7%. Das GLM liegt auch hier 2.7% unter dem linearen Modell
 (3'902.94 CHF).
 
-# Einfache Regression mir Vorjahresleistungen
+# GLM mir Vorjahresleistungen
 
 Für jeden Versicherten wird wenn vorhanden die im nächstgelegensten Vorjahr
-bezogenen Leistungen in der Regression berücksichtigt.
+bezogenen Leistungen im GLM berücksichtigt.
 
-```{r reg-vj}
-reg_vj_modell <- lm(betrag_avg ~ ag_mod * sex + franchise + betrag_avg_vj, data = one)
+```{r glm-vj}
+glm_vj_modell <- glm(
+  betrag_avg ~ ag_mod * sex + franchise + betrag_avg_vj,
+  data = one,
+  family = quasipoisson(link = "log")
+)
 
-one_17$betrag_avg <- predict(reg_vj_modell, newdata = one_17)
+one_17$betrag_avg <- predict(glm_vj_modell, newdata = one_17, type = "response")
 
 one |>
   summarise(
