@@ -247,10 +247,17 @@ eine Abnahme um 5.7%. Das GLM liegt auch hier 2.7% unter dem linearen Modell
 
 Für jeden Versicherten wird wenn vorhanden die im nächstgelegensten Vorjahr
 bezogenen Leistungen im GLM berücksichtigt.
+Die Parameter für Alter, Geschlecht und Franchise gelten für alle Versicherten.
+Kein Vorjahr und ein Vorjahr ohne Leistungen erhalten je ein eigenes Niveau. Die
+Höhe der Vorjahresleistung geht logarithmiert ein, weil hohe Beträge sonst wegen
+des Log-Links zu extremen Prognosen führen.
 
 ```{r glm-vj}
 glm_vj_modell <- glm(
-  betrag_avg ~ ag_mod * sex + franchise + betrag_avg_vj,
+  betrag_avg ~ ag_mod * sex + franchise +
+    I(!is.na(betrag_avg_vj)) +             # Vorjahr vorhanden
+    I(coalesce(betrag_avg_vj, 0) > 0) +    # Vorjahr mit Leistungen
+    log1p(coalesce(betrag_avg_vj, 0)),     # Höhe der Vorjahresleistung
   data = one,
   family = quasipoisson(link = "log")
 )
@@ -273,3 +280,49 @@ one |>
   mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
 ```
+
+Ohne Leistungskorrektur prognostiziert das GLM mit Vorjahresleistungen für 2017
+Durchschnittsleistungen von 3'729.14 CHF, das sind 11.4% mehr als im Vorjahr. Die
+Prognose liegt 2.5% über jener des GLM ohne Vorjahresleistungen (3'638.17 CHF).
+
+Jetzt wird das gleiche Modell noch mit den korrigierten Leistungen berechnet,
+auch bei den Vorjahresleistungen:
+
+```{r glm-vj-korr}
+glm_vj_modell <- glm(
+  betrag_ult_avg ~ ag_mod * sex + franchise +
+    I(!is.na(betrag_ult_avg_vj)) +             # Vorjahr vorhanden
+    I(coalesce(betrag_ult_avg_vj, 0) > 0) +    # Vorjahr mit Leistungen
+    log1p(coalesce(betrag_ult_avg_vj, 0)),     # Höhe der Vorjahresleistung
+  data = one,
+  family = quasipoisson(link = "log")
+)
+
+one_17$betrag_avg <- predict(glm_vj_modell, newdata = one_17, type = "response")
+
+one |>
+  summarise(
+    betrag = sum(betrag_ult),
+    bestand = sum(bestand),
+    .by = behj
+  ) |>
+  bind_rows(
+      summarise(one_17,
+        betrag = sum(betrag_avg * bestand),
+        bestand = sum(bestand),
+        .by = behj
+      )
+  ) |>
+  mutate(betrag_avg = betrag / bestand) |>
+  arrange(pick(everything()))
+```
+
+Mit der Leistungskorrektur steigt die Prognose um 15.0% auf 4'289.07 CHF.
+Gegenüber den korrigierten Durchschnittsleistungen 2016 (4'027.11 CHF) ist das
+eine Zunahme um 6.5%. Die Prognose liegt 13.0% über jener des GLM ohne
+Vorjahresleistungen (3'795.80 CHF).
+
+# Modellvergleich
+
+Anschliessend werden die Prognosen analog zur Grafik A4 aus dem Skript (S. 97)
+verglichen.
