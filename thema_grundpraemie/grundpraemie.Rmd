@@ -1,0 +1,136 @@
+---
+title: 'Health Insurance' # Title
+author: 'Immanuel Albrecht' # Author
+date: '`r format(Sys.Date(), "%d.%m.%Y")`' # Date
+header-includes:
+  - \newcommand{\thesubtitle}{Grundprämie} # Untertitel
+  - \newcommand{\theversion}{}              # Version
+  - \newcommand{\theclassification}{}       # Klassifizierung
+  - >
+    \usepackage[ngerman]{babel}
+    \usepackage{titling}
+    \definecolor{Dunkelblau}{RGB}{0,32,96}
+    \definecolor{Hellblau}{RGB}{0,176,240}
+    \usepackage{sectsty}
+    \sectionfont{\color{Dunkelblau}}
+    \subsectionfont{\color{Dunkelblau}}
+    \subsubsectionfont{\color{Dunkelblau}}
+    \usepackage{helvet}
+    \renewcommand*\familydefault{\sfdefault}
+    \usepackage[T1]{fontenc}
+    \usepackage{fancyhdr}
+    \usepackage{tabularx}
+    \usepackage{subfig}
+  # \usepackage[section]{placeins}
+  - >
+    \usepackage{lastpage}
+    \pagestyle{fancy}
+    \fancyhead[L]{\thetitle : \thesubtitle}
+    \fancyhead[C]{}
+    \fancyhead[R]{\theauthor}
+    \fancyfoot[L]{\thedate}
+    \fancyfoot[C]{\theclassification}
+    \fancyfoot[R]{\thepage{}/\pageref{LastPage}}
+    \setlength{\headheight}{40pt}
+    \fancypagestyle{firstpage}{\fancyhead{}\renewcommand{\headrulewidth}{0pt}}
+    \renewcommand{\maketitle}{
+    \thispagestyle{firstpage}
+    \textbf{\color{Dunkelblau} \LARGE \thetitle}\newline
+    
+    \textbf{\color{Hellblau} \LARGE \thesubtitle}\newline
+    \rule{\linewidth}{0.4pt}
+    }
+output:
+  bookdown::pdf_document2:
+    keep_tex: false
+    toc: false
+    number_sections: false
+---
+
+```{r init, include=FALSE}
+library(tidyverse)
+
+# Hilfsfunktionen für Zahlen im Fliesstext
+chf <- function(x) formatC(x, format = "f", digits = 2, big.mark = "'")
+pct <- function(x) formatC(100 * x, format = "f", digits = 1)
+```
+
+
+# Aufgabe
+
+> Im Excel File `prämieneinheiten.xlsx` finden Sie die Liste der Prämieneinheiten für jede Deckungskombination (`agr*franchise*model*unfc`). Die Prämieneinheiten entstehen (vereinfacht) aus der Multiplikation der einzelnen Prämienfaktoren (für `agr`, `franchise`, `model`, `unfc`). Die Prämieneinheiten sollen von 2016 auf 2017 unverändert bleiben.
+>
+> Berechnen Sie die notwendige Grundprämie sowohl für 2016 und für 2017. Welche Prämienanpassung erfolgt auf der Grundprämie von 2016 auf 2017? In welchem Verhältnis steht die Anpassung der Grundprämie zu Anpassung der Durchschnittsprämie (=Prämienvolumen / Bestand)?
+
+# Daten einlesen
+
+```{r daten-einlesen}
+# Bestand und Prämien 2013 - 2016
+one <- nanoparquet::read_parquet("../daten/dvrl_one.parquet") |>
+  as_tibble()
+
+# Bestand 2017
+one_17 <- nanoparquet::read_parquet("../daten/dvrl_one_17.parquet") |>
+  as_tibble()
+
+# Prämieneinheiten je Deckungskombination, Franchise als Text wie im Bestand
+einheiten <- readxl::read_excel(
+  "praemieneinheiten.xlsx",
+  sheet = "prämieneinheiten"
+) |>
+  mutate(franchise = as.character(franchise))
+```
+
+# Summe der Prämieneinheiten
+
+Jede Deckungskombination aus Altersgruppe $i$, Modell $m$, Franchise $j$ und
+Unfalldeckung $k$ hat die Prämieneinheit $e_{imjk} = p_{imjk} / p$. Mit den
+Beständen $L_{imjk}$ ergibt sich die Summe der Prämieneinheiten (Skript II.6.1,
+Formel (1), S. 255)
+
+$$
+E = \sum_{i,m,j,k} L_{imjk} \cdot e_{imjk}.
+$$
+
+# Bedarfsprämienvolumen
+
+Das Bedarfsprämienvolumen $P$ setzt sich gemäss Skript II.6.1 (S. 254) aus
+Leistungen, Kostenbeteiligung, Risikoausgleich, Rückstellungsveränderungen,
+Verwaltungskosten, neutralem Ergebnis und Reserven zusammen, analog zur Formel
+(11) in II.3.2 (S. 228).
+Im *Thema DB-Rechnung* wird es so bestimmt, dass ein Nullergebnis resultiert.
+Mit den Nettoleistungen $N$ nach Abrechnungszeitpunkt, der Veränderung der
+Rückstellungen $\Delta R\ddot{u}$ (Bildung minus Auflösung), dem Risikoausgleich
+$RA$ (positiv, wenn der Versicherer einen Beitrag erhält) und den
+Verwaltungskosten $0.04 \cdot (0.5 P + 0.5 N)$ heisst das
+
+$$
+P = \frac{1.02 \cdot N + \Delta R\ddot{u} - RA}{0.98}.
+$$
+
+# Grundprämie
+
+Die Grundprämie ist das Bedarfsprämienvolumen je Prämieneinheit (Skript II.6.1,
+Formel (2), S. 255)
+
+$$
+p = \frac{P}{E}.
+$$
+
+# Prämienanpassung
+
+Die Anpassung der Grundprämie von 2016 auf 2017 ist
+
+$$
+\Delta p = \frac{p_{2017}}{p_{2016}} - 1.
+$$
+
+Die Durchschnittsprämie ist $d = P / L$ mit dem Bestand $L$. Wegen $P = p \cdot E$
+gilt $d = p \cdot E / L$, und damit
+
+$$
+\frac{1 + \Delta d}{1 + \Delta p} = \frac{E_{2017} / L_{2017}}{E_{2016} / L_{2016}}.
+$$
+
+Die beiden Anpassungen unterscheiden sich also nur, wenn sich die
+durchschnittlichen Prämieneinheiten je Versicherten verändern.
