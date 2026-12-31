@@ -69,11 +69,11 @@ library(tidyverse)
 # Datenaufbereigung und Leistungskorrektur
 
 ```{r daten-einlesen}
-# Leistungen 2013-2016 zusätzlich nach Abrechnungsjahr (für die Abwicklung)
+# Leistungen und Bestand 2013 - 2016
 one <- nanoparquet::read_parquet("../daten/dvrl_one.parquet") |>
   as_tibble()
 
-# Bestand 2017, ohne Leistungen
+# Bestand 2017
 one_17 <- nanoparquet::read_parquet("../daten/dvrl_one_17.parquet") |>
   as_tibble()
 ```
@@ -83,7 +83,6 @@ Faktoren aus *Thema Rückstellungen* vervollständigt. Wir verwenden die Quoten
 $\gamma_0 = 0.8313, \gamma_1 = 0.9970, \gamma_2 = 0.9987$ um die Leistungen zu
 vervollständigen, und nehmen an, dass die Nettoleistungsquoten näherungsweise
 den Bruttoleistungsquoten entsprechen.
-Als weitere Modellannahme nehmen wir eine exogene Teuerung von 3% jährlich an.
 Schlussendlich muss noch berücksichtigt werden, dass gewisse Versicherte nur
 für einen Teil des Jahres versichert waren.
 Damit ergeben sich die Durchschnittlichen Leistungen.
@@ -92,10 +91,10 @@ Damit ergeben sich die Durchschnittlichen Leistungen.
 one <- one |>
   mutate(
     betrag_ult = case_when(
-      behj == "2016" ~ betrag * 1.03 / 0.8313,
-      behj == "2015" ~ betrag * 1.03^2 / 0.9970,
-      behj == "2014" ~ betrag * 1.03^3 / 0.9987,
-      behj == "2013" ~ betrag * 1.03^4,
+      behj == "2016" ~ betrag / 0.8313,
+      behj == "2015" ~ betrag / 0.9970,
+      behj == "2014" ~ betrag / 0.9987,
+      behj == "2013" ~ betrag,
       .unmatched = "error"
     ),
     betrag_avg = betrag / bestand,
@@ -104,9 +103,7 @@ one <- one |>
   )
 
 one_17 <- one_17 |>
-  mutate(
-    ag_mod = if_else(alter >= 71, "71-75", ag)
-  )
+  mutate(ag_mod = if_else(alter >= 71, "71-75", ag))
 ```
 
 Jetzt liegen die Bruttoleistungen in Behandlungssicht ohne
@@ -122,13 +119,19 @@ lin_reg <- lm(betrag_avg ~ ag_mod * sex + franchise, data = one)
 
 one_17$betrag_avg <- predict(lin_reg, newdata = one_17)
 
-summarise(one, betrag = sum(betrag), bestand = sum(bestand), .by = behj) |>
+one |>
+  summarise(
+    betrag = sum(betrag),
+    bestand = sum(bestand),
+    .by = behj
+  ) |>
   bind_rows(
-    summarise(one_17, behj = "2017", betrag = sum(betrag_avg * bestand), bestand = sum(bestand))
+      summarise(one_17,
+        behj = "2017",
+        betrag = sum(betrag_avg * bestand),
+        bestand = sum(bestand))
   ) |>
-  mutate(
-    betrag_avg = betrag / bestand
-  ) |>
+  mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
 ```
 
@@ -141,14 +144,22 @@ lin_reg <- lm(betrag_ult_avg ~ ag_mod * sex + franchise, data = one)
 
 one_17$betrag_avg <- predict(lin_reg, newdata = one_17)
 
-summarise(one, betrag = sum(betrag), bestand = sum(bestand), .by = behj) |>
+
+one |>
+  summarise(
+    betrag = sum(betrag_ult),
+    bestand = sum(bestand),
+    .by = behj
+  ) |>
   bind_rows(
-    summarise(one_17, behj = "2017", betrag = sum(betrag_avg * bestand), bestand = sum(bestand))
+      summarise(one_17,
+        behj = "2017",
+        betrag = sum(betrag_avg * bestand),
+        bestand = sum(bestand))
   ) |>
-  mutate(
-    betrag_avg = betrag / bestand
-  ) |>
+  mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
 ```
 
-Die Durchschnittsleistungen nehmen mit 
+Mit der Leistungskorrektur nimmt das Leistungsvolumen zwar zu, aber die
+Durchschnittsleistungen nehmen sogar um 3% ab.
