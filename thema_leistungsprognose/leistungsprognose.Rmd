@@ -49,6 +49,11 @@ output:
 
 ```{r init, include=FALSE}
 library(tidyverse)
+
+# Hilfsfunktionen für Zahlen im Fliesstext
+chf <- function(x) formatC(x, format = "f", digits = 2, big.mark = "'")
+pct <- function(x) formatC(100 * x, format = "f", digits = 1)
+avg <- function(res, jahr) res$betrag_avg[res$behj == jahr]
 ```
 
 
@@ -101,7 +106,8 @@ one <- one |>
     ),
     betrag_avg = betrag / bestand,
     betrag_ult_avg = betrag_ult / bestand,
-    ag_mod = if_else(alter >= 71, "71-75", ag)
+    ag_mod = if_else(alter >= 71, "71-75", ag), # Ältere Jahre werden aggregiert
+    franchise = if_else(agr == "K", "0", franchise) # Kinder ohne Wahlfranchise
   ) |>
   mutate(
     betrag_avg_vj = lag(betrag_avg),
@@ -117,6 +123,9 @@ one <- one |>
   filter(behj != "2017")
 ```
 
+Weiter sind ältere Altersklassen aggregiert und für Kinder die Wahlfranchisen
+verworfen worden.
+
 Jetzt liegen die Bruttoleistungen in Behandlungssicht ohne
 Abrechnungsverzerrungen vor. Eine Branchenteuerung wird nicht berücksichtigt.
 
@@ -130,7 +139,7 @@ reg_modell <- lm(betrag_avg ~ ag_mod * sex + franchise, data = one)
 
 one_17$betrag_avg <- predict(reg_modell, newdata = one_17)
 
-one |>
+reg_res <- one |>
   summarise(
     betrag = sum(betrag),
     bestand = sum(bestand),
@@ -145,10 +154,13 @@ one |>
   ) |>
   mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
+
+reg_res
 ```
 
-Ohne Leistungskorrektur zeigt sich, dass die Durchschnittsleistungen in 2017
-fast um 12% ansteigen gegenüber dem Vorjahr.
+Ohne Leistungskorrektur zeigt sich, dass die Durchschnittsleistungen in 2017 um
+`r pct(avg(reg_res, 2017) / avg(reg_res, 2016) - 1)`%
+ansteigen gegenüber dem Vorjahr.
 Jetzt wird das gleiche Modell noch mit den korrigierten Leistungen berechnet:
 
 ```{r reg-korr}
@@ -157,7 +169,7 @@ reg_modell <- lm(betrag_ult_avg ~ ag_mod * sex + franchise, data = one)
 one_17$betrag_avg <- predict(reg_modell, newdata = one_17)
 
 
-one |>
+reg_korr_res <- one |>
   summarise(
     betrag = sum(betrag_ult),
     bestand = sum(bestand),
@@ -172,10 +184,13 @@ one |>
   ) |>
   mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
+
+reg_korr_res
 ```
 
 Mit der Leistungskorrektur nimmt das prognostizierte Leistungsvolumen zwar zu,
-aber die Durchschnittsleistungen nehmen gegenüber 2016 um 3.1% ab.
+aber die Durchschnittsleistungen nehmen gegenüber 2016 um
+`r pct(1 - avg(reg_korr_res, 2017) / avg(reg_korr_res, 2016))`% ab.
 
 # GLM-Ansatz
 
@@ -191,7 +206,7 @@ glm_modell <- glm(
 
 one_17$betrag_avg <- predict(glm_modell, newdata = one_17, type = "response")
 
-one |>
+glm_res <- one |>
   summarise(
     betrag = sum(betrag),
     bestand = sum(bestand),
@@ -206,11 +221,15 @@ one |>
   ) |>
   mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
+
+glm_res
 ```
 
 Ohne Leistungskorrektur prognostiziert das GLM für 2017 Durchschnittsleistungen
-von 3'638.17 CHF, das sind 8.7% mehr als im Vorjahr. Die Prognose liegt 2.7%
-unter jener des linearen Modells (3'740.99 CHF).
+von `r chf(avg(glm_res, 2017))` CHF, das sind
+`r pct(avg(glm_res, 2017) / avg(glm_res, 2016) - 1)`% mehr als im Vorjahr.
+Die Prognose liegt `r pct(1 - avg(glm_res, 2017) / avg(reg_res, 2017))`% unter
+jener des linearen Modells (`r chf(avg(reg_res, 2017))` CHF).
 
 ```{r glm-korr}
 glm_modell <- glm(
@@ -221,7 +240,7 @@ glm_modell <- glm(
 
 one_17$betrag_avg <- predict(glm_modell, newdata = one_17, type = "response")
 
-one |>
+glm_korr_res <- one |>
   summarise(
     betrag = sum(betrag_ult),
     bestand = sum(bestand),
@@ -236,12 +255,19 @@ one |>
   ) |>
   mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
+
+glm_korr_res
 ```
 
-Mit der Leistungskorrektur steigt die Prognose um 4.3% auf 3'795.80 CHF.
-Gegenüber den korrigierten Durchschnittsleistungen 2016 (4'027.11 CHF) ist das
-eine Abnahme um 5.7%. Das GLM liegt auch hier 2.7% unter dem linearen Modell
-(3'902.94 CHF).
+Mit der Leistungskorrektur steigt die Prognose um
+`r pct(avg(glm_korr_res, 2017) / avg(glm_res, 2017) - 1)`% auf
+`r chf(avg(glm_korr_res, 2017))` CHF.
+Gegenüber den korrigierten Durchschnittsleistungen 2016
+(`r chf(avg(glm_korr_res, 2016))` CHF) ist das eine Abnahme um
+`r pct(1 - avg(glm_korr_res, 2017) / avg(glm_korr_res, 2016))`%.
+Das GLM liegt auch hier
+`r pct(1 - avg(glm_korr_res, 2017) / avg(reg_korr_res, 2017))`% unter dem
+linearen Modell (`r chf(avg(reg_korr_res, 2017))` CHF).
 
 # GLM mir Vorjahresleistungen
 
@@ -264,7 +290,7 @@ glm_vj_modell <- glm(
 
 one_17$betrag_avg <- predict(glm_vj_modell, newdata = one_17, type = "response")
 
-one |>
+glm_vj_res <- one |>
   summarise(
     betrag = sum(betrag),
     bestand = sum(bestand),
@@ -279,11 +305,15 @@ one |>
   ) |>
   mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
+
+glm_vj_res
 ```
 
 Ohne Leistungskorrektur prognostiziert das GLM mit Vorjahresleistungen für 2017
-Durchschnittsleistungen von 3'729.14 CHF, das sind 11.4% mehr als im Vorjahr. Die
-Prognose liegt 2.5% über jener des GLM ohne Vorjahresleistungen (3'638.17 CHF).
+Durchschnittsleistungen von `r chf(avg(glm_vj_res, 2017))` CHF, das sind
+`r pct(avg(glm_vj_res, 2017) / avg(glm_vj_res, 2016) - 1)`% mehr als im Vorjahr.
+Die Prognose liegt `r pct(avg(glm_vj_res, 2017) / avg(glm_res, 2017) - 1)`% über
+jener des GLM ohne Vorjahresleistungen (`r chf(avg(glm_res, 2017))` CHF).
 
 Jetzt wird das gleiche Modell noch mit den korrigierten Leistungen berechnet,
 auch bei den Vorjahresleistungen:
@@ -300,7 +330,7 @@ glm_vj_modell <- glm(
 
 one_17$betrag_avg <- predict(glm_vj_modell, newdata = one_17, type = "response")
 
-one |>
+glm_vj_korr_res <- one |>
   summarise(
     betrag = sum(betrag_ult),
     bestand = sum(bestand),
@@ -315,14 +345,102 @@ one |>
   ) |>
   mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
+
+glm_vj_korr_res
 ```
 
-Mit der Leistungskorrektur steigt die Prognose um 15.0% auf 4'289.07 CHF.
-Gegenüber den korrigierten Durchschnittsleistungen 2016 (4'027.11 CHF) ist das
-eine Zunahme um 6.5%. Die Prognose liegt 13.0% über jener des GLM ohne
-Vorjahresleistungen (3'795.80 CHF).
+Mit der Leistungskorrektur steigt die Prognose um
+`r pct(avg(glm_vj_korr_res, 2017) / avg(glm_vj_res, 2017) - 1)`% auf
+`r chf(avg(glm_vj_korr_res, 2017))` CHF.
+Gegenüber den korrigierten Durchschnittsleistungen 2016
+(`r chf(avg(glm_vj_korr_res, 2016))` CHF) ist das eine Zunahme um
+`r pct(avg(glm_vj_korr_res, 2017) / avg(glm_vj_korr_res, 2016) - 1)`%.
+Die Prognose liegt
+`r pct(avg(glm_vj_korr_res, 2017) / avg(glm_korr_res, 2017) - 1)`% über jener des
+GLM ohne Vorjahresleistungen (`r chf(avg(glm_korr_res, 2017))` CHF).
 
 # Modellvergleich
 
-Anschliessend werden die Prognosen analog zur Grafik A4 aus dem Skript (S. 97)
-verglichen.
+Die Versicherten der Jahre 2013 bis 2016 werden zufällig in zwei gleich grosse
+Stichproben aufgeteilt.
+Alle Jahre eines Versicherten liegen in derselben Stichprobe.
+Auf der ersten Stichprobe werden die drei Modelle mit den korrigierten
+Leistungen neu geschätzt, auf der zweiten werden sie verglichen.
+
+```{r modellvergleich}
+set.seed(2017)
+
+vnr_alle <- as.character(unique(one$vnr))
+vnr_test <- sample(vnr_alle, round(length(vnr_alle) / 2))
+
+train <- one |>
+  filter(!vnr %in% vnr_test)
+test <- one |>
+  filter(vnr %in% vnr_test)
+
+# gleiche Modelle wie oben (reg-korr, glm-korr, glm-vj-korr), nur auf train
+test <- test |>
+  mutate(
+    reg = bestand * predict(update(reg_modell, data = train), newdata = test),
+    glm = bestand * predict(update(glm_modell, data = train), newdata = test,
+                            type = "response"),
+    glm_vj = bestand * predict(update(glm_vj_modell, data = train),
+                               newdata = test, type = "response"),
+    IST = betrag_ult
+  )
+
+vergleich_res <- test |>
+  summarise(across(c(IST, reg, glm, glm_vj), sum)) |>
+  pivot_longer(everything(), names_to = "modell", values_to = "betrag") |>
+  mutate(abweichung = betrag / betrag[modell == "IST"] - 1)
+
+vergleich_res
+```
+
+```{r modellvergleich-kennzahlen}
+abweichung <- setNames(vergleich_res$abweichung, vergleich_res$modell)
+
+# Anteil der effektiven Leistungen bei den teuersten 20%
+teuerste <- test |>
+  slice_max(IST, prop = 0.2, with_ties = FALSE) |>
+  summarise(across(c(reg, glm, glm_vj), \(x) sum(x) / sum(IST)))
+```
+
+Die Grafik zeigt die kumulierten Leistungen. Die Versicherten sind für alle
+Kurven gleich nach ihren effektiven Leistungen aufsteigend sortiert, und jedes
+Jahr eines Versicherten zählt einzeln.
+
+```{r modellvergleich-grafik, echo=FALSE, fig.height=4.5}
+test |>
+  arrange(IST) |>
+  mutate(rang = row_number(), across(c(IST, reg, glm, glm_vj), cumsum)) |>
+  pivot_longer(
+    c(IST, reg, glm, glm_vj), names_to = "modell", values_to = "kumuliert"
+  ) |>
+  mutate(modell = factor(modell, levels = c("reg", "glm", "glm_vj", "IST"))) |>
+  ggplot(aes(rang, kumuliert / 1e6, colour = modell, linetype = modell)) +
+  geom_line(linewidth = 0.8) +
+  scale_colour_manual(values = c(
+    reg = "#E69F00", glm = "#0072B2", glm_vj = "#CC3311", IST = "black"
+  )) +
+  scale_linetype_manual(values = c(
+    reg = "solid", glm = "dashed", glm_vj = "solid", IST = "solid"
+  )) +
+  labs(
+    x = "Versicherte (sortiert)",
+    y = "kumulierte Leistungen (Mio. CHF)",
+    colour = NULL, linetype = NULL
+  ) +
+  theme_minimal()
+```
+
+Alle drei Modelle unterschätzen das Total der zweiten Stichprobe, das einfache
+lineare Modell um `r pct(-abweichung["reg"])`%, das GLM um
+`r pct(-abweichung["glm"])`% und das GLM mit Vorjahresleistungen um
+`r pct(-abweichung["glm_vj"])`%.
+Diese Abweichung hängt stark von der zufälligen Aufteilung ab, weil wenige
+teure Versicherte das Total prägen. 
+Alle Modelle überschätzen die günstigen und unterschätzen die teuren Versicherten.
+Bei den teuersten 20% prognostiziert es `r pct(teuerste$glm_vj)`% der effektiven
+Leistungen, das GLM ohne Vorjahresleistungen `r pct(teuerste$glm)`% und das
+lineare Modell `r pct(teuerste$reg)`%.
