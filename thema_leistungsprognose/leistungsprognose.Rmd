@@ -66,7 +66,7 @@ library(tidyverse)
 >
 > Bemerkung: Aus der Vorlesung wissen Sie, dass es nicht trivial ist, ein Modell zu finden, welches den gewünschten statistischen Anforderungen (Verteilungsannahmen, Heteroskedastizität, etc.) gerecht wird. Um ein wirklich gutes Modell zu erstellen, braucht es viel Erfahrung, viel Zeit und auch deutlich mehr Daten, als im vorliegenden Datensatz zur Verfügung stehen. Sie dürfen sich also durchaus mit einfachen und / oder nicht perfekten Modellen begnügen. Beschreiben Sie aber kurz, wo die Probleme liegen.
 
-# Datenaufbereigung
+# Datenaufbereigung und Leistungskorrektur
 
 ```{r daten-einlesen}
 # Leistungen 2013-2016 zusätzlich nach Abrechnungsjahr (für die Abwicklung)
@@ -74,7 +74,7 @@ one <- nanoparquet::read_parquet("../daten/dvrl_one.parquet") |>
   as_tibble()
 
 # Bestand 2017, ohne Leistungen
-one_17 <- read.csv2("../daten/daten_vrl-17.csv") |>
+one_17 <- nanoparquet::read_parquet("../daten/dvrl_one_17.parquet") |>
   as_tibble()
 ```
 
@@ -84,6 +84,9 @@ $\gamma_0 = 0.8313, \gamma_1 = 0.9970, \gamma_2 = 0.9987$ um die Leistungen zu
 vervollständigen, und nehmen an, dass die Nettoleistungsquoten näherungsweise
 den Bruttoleistungsquoten entsprechen.
 Als weitere Modellannahme nehmen wir eine exogene Teuerung von 3% jährlich an.
+Schlussendlich muss noch berücksichtigt werden, dass gewisse Versicherte nur
+für einen Teil des Jahres versichert waren.
+Damit ergeben sich die Durchschnittlichen Leistungen.
 
 ```{r daten-vorbereiten}
 one <- one |>
@@ -95,12 +98,14 @@ one <- one |>
       behj == "2013" ~ betrag * 1.03^4,
       .unmatched = "error"
     ),
-    ag_red = if_else(alter >= 71, "71-75", ag)
+    betrag_avg = betrag / bestand,
+    betrag_ult_avg = betrag_ult / bestand,
+    ag_mod = if_else(alter >= 71, "71-75", ag)
   )
 
 one_17 <- one_17 |>
   mutate(
-    ag_red = if_else(alter >= 71, "71-75", ag)
+    ag_mod = if_else(alter >= 71, "71-75", ag)
   )
 ```
 
@@ -109,15 +114,41 @@ Abrechnungsverzerrungen und nach 2017 geteuert vor.
 
 # Einfache Lineare Regression
 
-Als erstes verwenden wir das lineare Regressionsmodell aus dem Übungsblatt
+Als erstes verwenden wir das lineare Regressionsmodell aus dem Übungsblatt für
+eine Leistungsprognose für 2017. Zuerst ohne Korrektur der Leistungen
 
 ```{r lin-reg}
-lin_reg <- lm(betrag_ult ~ ag_red * sex + franchise, data = one)
-summary(lin_reg)
+lin_reg <- lm(betrag_avg ~ ag_mod * sex + franchise, data = one)
+
+one_17$betrag_avg <- predict(lin_reg, newdata = one_17)
+
+summarise(one, betrag = sum(betrag), bestand = sum(bestand), .by = behj) |>
+  bind_rows(
+    summarise(one_17, behj = "2017", betrag = sum(betrag_avg * bestand), bestand = sum(bestand))
+  ) |>
+  mutate(
+    betrag_avg = betrag / bestand
+  ) |>
+  arrange(pick(everything()))
 ```
 
-Damit erhält man eine Leistungsprognose für das Jahr 2017
+Ohne Leistungskorrektur zeigt sich, dass die Durchschnittsleistungen in 2017
+fast um 12% ansteigen gegenüber dem Vorjahr.
+Jetzt wird das gleiche Modell noch mit den korrigierten Leistungen berechnet:
 
-```{r lin-reg-prog}
-lin_reg_pred <- predict(lin_reg, newdata = one_17)
+```{r lin-reg-korr}
+lin_reg <- lm(betrag_ult_avg ~ ag_mod * sex + franchise, data = one)
+
+one_17$betrag_avg <- predict(lin_reg, newdata = one_17)
+
+summarise(one, betrag = sum(betrag), bestand = sum(bestand), .by = behj) |>
+  bind_rows(
+    summarise(one_17, behj = "2017", betrag = sum(betrag_avg * bestand), bestand = sum(bestand))
+  ) |>
+  mutate(
+    betrag_avg = betrag / bestand
+  ) |>
+  arrange(pick(everything()))
 ```
+
+Die Durchschnittsleistungen nehmen mit 
