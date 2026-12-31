@@ -4,3 +4,6 @@
 .Ruserdata
 .tex
 .log
+.env
+settings.local.json
+.DS_Store

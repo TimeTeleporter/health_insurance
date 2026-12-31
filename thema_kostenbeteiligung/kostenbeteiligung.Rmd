@@ -1,0 +1,334 @@
+---
+title: 'Health Insurance' # Title
+author: 'Immanuel Albrecht' # Author
+date: '`r format(Sys.Date(), "%d.%m.%Y")`' # Date
+header-includes:
+  - \newcommand{\thesubtitle}{Kostenbeteiligung} # Untertitel
+  - \newcommand{\theversion}{}              # Version
+  - \newcommand{\theclassification}{}       # Klassifizierung
+  - >
+    \usepackage[ngerman]{babel}
+    \usepackage{titling}
+    \definecolor{Dunkelblau}{RGB}{0,32,96}
+    \definecolor{Hellblau}{RGB}{0,176,240}
+    \usepackage{sectsty}
+    \sectionfont{\color{Dunkelblau}}
+    \subsectionfont{\color{Dunkelblau}}
+    \subsubsectionfont{\color{Dunkelblau}}
+    \usepackage{helvet}
+    \renewcommand*\familydefault{\sfdefault}
+    \usepackage[T1]{fontenc}
+    \usepackage{fancyhdr}
+    \usepackage{tabularx}
+    \usepackage{subfig}
+  # \usepackage[section]{placeins}
+  - >
+    \usepackage{lastpage}
+    \pagestyle{fancy}
+    \fancyhead[L]{\thetitle : \thesubtitle}
+    \fancyhead[C]{}
+    \fancyhead[R]{\theauthor}
+    \fancyfoot[L]{\thedate}
+    \fancyfoot[C]{\theclassification}
+    \fancyfoot[R]{\thepage{}/\pageref{LastPage}}
+    \setlength{\headheight}{40pt}
+    \fancypagestyle{firstpage}{\fancyhead{}\renewcommand{\headrulewidth}{0pt}}
+    \renewcommand{\maketitle}{
+    \thispagestyle{firstpage}
+    \textbf{\color{Dunkelblau} \LARGE \thetitle}\newline
+    
+    \textbf{\color{Hellblau} \LARGE \thesubtitle}\newline
+    \rule{\linewidth}{0.4pt}
+    }
+output:
+  bookdown::pdf_document2:
+    keep_tex: false
+    toc: false
+    number_sections: false
+---
+
+```{r init, include=FALSE}
+library(tidyverse)
+```
+
+
+# Aufgabe 1
+
+> Überprüfen Sie (ausgehend von den Bruttoleistungen, Variable `betrag`) die Kostenbeteiligung im aggregierten Datensatz `daten_vrl_one.csv`, indem Sie das aktuelle Kostenbeteiligungssystem der OKP anwenden.
+
+Die Kostenbeteiligung wird je Behandlungsjahr und Versichertennummer aus den
+Bruttoleistungen, dem Franchisenbetrag und der Altersklasse hergeleitet
+
+```{r kobe-ueberpruefen}
+one <- nanoparquet::read_parquet("../daten/dvrl_one.parquet") |>
+  as_tibble() |>
+  mutate(franchise = as.numeric(as.character(franchise)))
+
+sb <- 0.1
+max_sb_k <- 350
+max_sb_erw <- 700
+
+kobe_check <- one |>
+  mutate(
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_delta = kobe - kobe_fra - kobe_sb # Differenz zum gegebenen Kobe-Wert
+  )
+
+max(abs(kobe_check$kobe_delta))
+```
+
+Man stellt fest, dass im Datensatz keine Spitaltage berücksichtigt sind.
+Die Kobe mit Franchise und Selbstbehalt ist aber in der Spalte `kobe` korrekt
+berechnet worden.
+
+\clearpage
+
+# Aufgabe 2
+
+> Es sollen drei Varianten geprüft werden um die Kostenbeteiligung anzuheben:
+>
+> a. Erhöhung aller Franchisen um 500 CHF
+> b. Erhöhung des Selbstbehalts von 10% auf 20%
+> c. Erhöhung des maximalen Selbstbehalts von 700 CHF auf 1'000 CHF bzw. bei Kindern von 350 CHF auf 500 CHF.
+>
+> Berechnen Sie je die Auswirkung der einzelnen Änderungen fürs Jahr 2016. Was sind die Auswirkungen auf die Kostenbeteiligung 2016, wenn alle drei Massnahmen gleichzeitig umgesetzt werden?
+
+## Erhöhung aller Franchisen um 500
+
+```{r kobe-fra-plus-500}
+sb <- 0.1
+max_sb_k <- 350
+max_sb_erw <- 700
+
+one_2a <- one |>
+  mutate(franchise = franchise + 500) |>
+  mutate(
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_neu = kobe_fra + kobe_sb,
+    kobe_delta = kobe_neu - kobe,
+    netto_neu = betrag - kobe_neu,
+    netto_delta = netto_neu - netto
+  )
+
+one_2a_res <- one_2a |>
+  filter(behj == 2016) |>
+  summarise(
+    across(
+      c(betrag, kobe, kobe_neu, kobe_delta, netto, netto_neu, netto_delta),
+      sum
+    ),
+    .by = behj
+  )
+
+one_2a_res
+```
+
+Die Kobe fallen um
+`r formatC(one_2a_res$kobe_delta, format = "f", digits = 2, big.mark = "'")`
+CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
+
+## Erhöhung des Selbstbehalts auf 20%
+
+```{r kobe-sb-20-pct}
+sb <- 0.2
+max_sb_k <- 350
+max_sb_erw <- 700
+
+one_2b <- one |>
+  mutate(
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_neu = kobe_fra + kobe_sb,
+    kobe_delta = kobe_neu - kobe,
+    netto_neu = betrag - kobe_neu,
+    netto_delta = netto_neu - netto
+  )
+
+one_2b_res <- one_2b |>
+  filter(behj == 2016) |>
+  summarise(
+    across(
+      c(betrag, kobe, kobe_neu, kobe_delta, netto, netto_neu, netto_delta),
+      sum
+    ),
+    .by = behj
+  )
+
+one_2b_res
+```
+
+Die Kobe fallen um
+`r formatC(one_2b_res$kobe_delta, format = "f", digits = 2, big.mark = "'")`
+CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
+
+## Erhöhung des maximalen Selbsbehalts
+
+```{r kobe-sb-max}
+sb <- 0.1
+max_sb_k <- 500
+max_sb_erw <- 1000
+
+one_2c <- one |>
+  mutate(
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_neu = kobe_fra + kobe_sb,
+    kobe_delta = kobe_neu - kobe,
+    netto_neu = betrag - kobe_neu,
+    netto_delta = netto_neu - netto
+  )
+
+one_2c_res <- one_2c |>
+  filter(behj == 2016) |>
+  summarise(
+    across(
+      c(betrag, kobe, kobe_neu, kobe_delta, netto, netto_neu, netto_delta),
+      sum
+    ),
+    .by = behj
+  )
+
+one_2c_res
+```
+
+Die Kobe fallen um
+`r formatC(one_2c_res$kobe_delta, format = "f", digits = 2, big.mark = "'")`
+CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
+
+## Alle Anpassungen gleichzeitig
+
+```{r kobe-alle}
+sb <- 0.2
+max_sb_k <- 500
+max_sb_erw <- 1000
+
+one_2abc <- one |>
+  mutate(franchise = franchise + 500) |>
+  mutate(
+    kobe_fra = pmin(betrag, franchise),
+    kobe_sb = pmin(sb * (betrag - kobe_fra), if_else(agr == 'K', max_sb_k, max_sb_erw)),
+    kobe_neu = kobe_fra + kobe_sb,
+    kobe_delta = kobe_neu - kobe,
+    netto_neu = betrag - kobe_neu,
+    netto_delta = netto_neu - netto
+  )
+
+one_2abc_res <- one_2abc |>
+  filter(behj == 2016) |>
+  summarise(
+    across(
+      c(betrag, kobe, kobe_neu, kobe_delta, netto, netto_neu, netto_delta),
+      sum
+    ),
+    .by = behj
+  )
+
+one_2abc_res
+```
+
+Die Kobe fallen um
+`r formatC(one_2abc_res$kobe_delta, format = "f", digits = 2, big.mark = "'")`
+CHF höher aus, und die Nettoleistungen sind um den gleichen Betrag tiefer.
+
+\clearpage
+
+# Aufgabe 3
+
+> Berechnen Sie den Rabatt, den Sie für die Wahlfranchise 2500 (gegenüber der ordentlichen Franchise 300) gewähren können (über alle 4 Jahre zusammen und ungeachtet des gesetzlich vorgegebenen Maximalrabatts).
+
+Als Kollektiv dienen alle Erwachsenen und junge Erwachsene (`agr` A und J),
+unabhängig von der tatsächlich gewählten Franchise.
+Auf die Bruttoleistungen jedes Versicherten wird einmal die Franchise 300 und
+einmal die Franchise 2500 angewendet und die Kostenbeteiligung berechnet.
+
+Der Reduktionsfaktor ergibt sich aus der durchschnittlichen Kostenbeteiligung
+$k(f)$ den durchschnittlichen Leistungen $s$,
+
+$$
+r(f) = 1 - k(f)/s.
+$$
+
+Der Rabatt der Franchise 2500 gegenüber der Franchise 300 ist dann
+
+$$
+\text{Rabatt} = 1 - \frac{r(2500)}{r(300)} = \frac{k(2500) - k(300)}{s - k(300)}.
+$$
+
+Der Anteil der Kostenbeteiligung kann auch anhand Aufwand inklusive
+Risikoausgleich (`betrag - ra`) gemessen werden.
+
+```{r rabatt-2500}
+sb <- 0.1
+max_sb_erw <- 700
+
+one_3 <- one |>
+  filter(agr != 'K') |>
+  mutate(
+    aufwand = betrag - ra,
+    kobe_300 = pmin(betrag, 300) + pmin(sb * (betrag - pmin(betrag, 300)), max_sb_erw),
+    kobe_2500 = pmin(betrag, 2500) + pmin(sb * (betrag - pmin(betrag, 2500)), max_sb_erw)
+  )
+
+one_3_res <- one_3 |>
+  summarise(across(c(bestand, betrag, aufwand, kobe_300, kobe_2500), sum)) |>
+  mutate(
+    rabatt_leistungen = (kobe_2500 - kobe_300) / (betrag - kobe_300),
+    rabatt_aufwand = (kobe_2500 - kobe_300) / (aufwand - kobe_300),
+    rabatt_chf = (kobe_2500 - kobe_300) / bestand # je Versichertenjahr
+  )
+
+one_3_res
+```
+
+Gemessen an den Leistungen kann für die Franchise 2500 ein Rabatt von
+`r formatC(100 * one_3_res$rabatt_leistungen, format = "f", digits = 1)`%
+gewährt werden, gemessen am Aufwand inklusive Risikoausgleich ein Rabatt von
+`r formatC(100 * one_3_res$rabatt_aufwand, format = "f", digits = 1)`%.
+In Franken entspricht das einer zusätzlichen Kostenbeteiligung von
+`r formatC(one_3_res$rabatt_chf, format = "f", digits = 2, big.mark = "'")`
+CHF pro Jahr.
+
+\clearpage
+
+# Aufgabe 4
+
+> Den effektiv gewährten Franchiserabatt für Franchise 2500 zu eruieren ist aufwändig. Verfahren Sie deshalb nach dem folgenden, vereinfachten Verfahren:
+>
+> - Berechnen Sie die durchschnittliche Grundprämie (Erwachsene `agr=A`, Franchise 300, Modell `trad`, mit Unfall `unfc=S`) über alle 4 Jahre
+> - Berechnen Sie die durchschnittliche Prämie für die Wahlfranchise 2500 (Erwachsene `agr=A`, Franchise 2500, Modell `trad`, mit Unfall `unfc=S`) über alle 4 Jahre
+> - Vergleichen Sie die beiden Durchschnittsprämien und leiten Sie daraus (grob) den gewährten Franchiserabatt her.
+
+```{r rabatt-effektiv}
+one_4 <- one |>
+  filter(agr == 'A', model == 'trad', unfc == 'S', franchise %in% c(300, 2500))
+
+one_4_res <- one_4 |>
+  summarise(
+    bestand = sum(bestand),
+    praemie = sum(praemie) / sum(bestand),
+    .by = franchise
+  ) |>
+  arrange(franchise)
+
+one_4_res
+
+p_300 <- one_4_res$praemie[one_4_res$franchise == 300]
+p_2500 <- one_4_res$praemie[one_4_res$franchise == 2500]
+rabatt_4 <- 1 - p_2500 / p_300
+
+rabatt_4
+```
+
+Über alle 4 Jahre beträgt die durchschnittliche Grundprämie (Franchise 300)
+`r formatC(p_300, format = "f", digits = 2, big.mark = "'")` CHF und die
+durchschnittliche Prämie für die Franchise 2500
+`r formatC(p_2500, format = "f", digits = 2, big.mark = "'")` CHF. Daraus
+ergibt sich grob ein gewährter Franchisenrabatt von
+`r formatC(100 * rabatt_4, format = "f", digits = 1)`%.
+Er liegt über dem in Aufgabe 3 aus der Kostenbeteiligung hergeleiteten Rabatt von
+`r formatC(100 * one_3_res$rabatt_aufwand, format = "f", digits = 1)`%
+nach Aufwand oder
+`r formatC(100 * one_3_res$rabatt_leistungen, format = "f", digits = 1)`%
+nach Leistungen.
