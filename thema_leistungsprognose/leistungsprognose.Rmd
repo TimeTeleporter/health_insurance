@@ -89,8 +89,10 @@ Damit ergeben sich die Durchschnittlichen Leistungen.
 
 ```{r daten-vorbereiten}
 one <- one |>
+  bind_rows(one_17) |>
   mutate(
     betrag_ult = case_when(
+      behj == "2017" ~ betrag,
       behj == "2016" ~ betrag / 0.8313,
       behj == "2015" ~ betrag / 0.9970,
       behj == "2014" ~ betrag / 0.9987,
@@ -100,24 +102,33 @@ one <- one |>
     betrag_avg = betrag / bestand,
     betrag_ult_avg = betrag_ult / bestand,
     ag_mod = if_else(alter >= 71, "71-75", ag)
-  )
+  ) |>
+  mutate(
+    betrag_avg_vj = lag(betrag_avg),
+    betrag_ult_avg_vj = lag(betrag_ult_avg),
+    .by = vnr
+  ) |>
+  arrange(behj, vnr)
 
-one_17 <- one_17 |>
-  mutate(ag_mod = if_else(alter >= 71, "71-75", ag))
+one_17 <- one |>
+  filter(behj == "2017")
+
+one <- one |>
+  filter(behj != "2017")
 ```
 
 Jetzt liegen die Bruttoleistungen in Behandlungssicht ohne
-Abrechnungsverzerrungen und nach 2017 geteuert vor.
+Abrechnungsverzerrungen vor. Eine Branchenteuerung wird nicht berücksichtigt.
 
-# Einfache Lineare Regression
+# Einfaches Regressionsmodell
 
 Als erstes verwenden wir das lineare Regressionsmodell aus dem Übungsblatt für
 eine Leistungsprognose für 2017. Zuerst ohne Korrektur der Leistungen
 
-```{r lin-reg}
-lin_reg <- lm(betrag_avg ~ ag_mod * sex + franchise, data = one)
+```{r reg}
+reg_modell <- lm(betrag_avg ~ ag_mod * sex + franchise, data = one)
 
-one_17$betrag_avg <- predict(lin_reg, newdata = one_17)
+one_17$betrag_avg <- predict(reg_modell, newdata = one_17)
 
 one |>
   summarise(
@@ -127,9 +138,10 @@ one |>
   ) |>
   bind_rows(
       summarise(one_17,
-        behj = "2017",
         betrag = sum(betrag_avg * bestand),
-        bestand = sum(bestand))
+        bestand = sum(bestand),
+        .by = behj
+      )
   ) |>
   mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
@@ -139,10 +151,10 @@ Ohne Leistungskorrektur zeigt sich, dass die Durchschnittsleistungen in 2017
 fast um 12% ansteigen gegenüber dem Vorjahr.
 Jetzt wird das gleiche Modell noch mit den korrigierten Leistungen berechnet:
 
-```{r lin-reg-korr}
-lin_reg <- lm(betrag_ult_avg ~ ag_mod * sex + franchise, data = one)
+```{r reg-korr}
+reg_modell <- lm(betrag_ult_avg ~ ag_mod * sex + franchise, data = one)
 
-one_17$betrag_avg <- predict(lin_reg, newdata = one_17)
+one_17$betrag_avg <- predict(reg_modell, newdata = one_17)
 
 
 one |>
@@ -153,13 +165,107 @@ one |>
   ) |>
   bind_rows(
       summarise(one_17,
-        behj = "2017",
         betrag = sum(betrag_avg * bestand),
-        bestand = sum(bestand))
+        bestand = sum(bestand),
+        .by = behj
+      )
   ) |>
   mutate(betrag_avg = betrag / bestand) |>
   arrange(pick(everything()))
 ```
 
-Mit der Leistungskorrektur nimmt das Leistungsvolumen zwar zu, aber die
-Durchschnittsleistungen nehmen sogar um 3% ab.
+Mit der Leistungskorrektur nimmt das prognostizierte Leistungsvolumen zwar zu,
+aber die Durchschnittsleistungen nehmen gegenüber 2016 um 3.1% ab.
+
+# GLM-Ansatz
+
+Als zweites Modell nehmen wir den GLM-Ansatz aus dem Übungsblatt für die
+Leistungsprognose 2017.
+
+```{r glm}
+glm_modell <- glm(
+  betrag_avg ~ ag_mod * sex + franchise,
+  data = one,
+  family = quasipoisson(link = "log")
+)
+
+one_17$betrag_avg <- predict(glm_modell, newdata = one_17, type = "response")
+
+one |>
+  summarise(
+    betrag = sum(betrag),
+    bestand = sum(bestand),
+    .by = behj
+  ) |>
+  bind_rows(
+      summarise(one_17,
+        betrag = sum(betrag_avg * bestand),
+        bestand = sum(bestand),
+        .by = behj
+      )
+  ) |>
+  mutate(betrag_avg = betrag / bestand) |>
+  arrange(pick(everything()))
+```
+
+Ohne Leistungskorrektur prognostiziert das GLM für 2017 Durchschnittsleistungen
+von 3'638.17 CHF, das sind 8.7% mehr als im Vorjahr. Die Prognose liegt 2.7%
+unter jener des linearen Modells (3'740.99 CHF).
+
+```{r glm-korr}
+glm_modell <- glm(
+  betrag_ult_avg ~ ag_mod * sex + franchise,
+  data = one,
+  family = quasipoisson(link = "log")
+)
+
+one_17$betrag_avg <- predict(glm_modell, newdata = one_17, type = "response")
+
+one |>
+  summarise(
+    betrag = sum(betrag_ult),
+    bestand = sum(bestand),
+    .by = behj
+  ) |>
+  bind_rows(
+      summarise(one_17,
+        betrag = sum(betrag_avg * bestand),
+        bestand = sum(bestand),
+        .by = behj
+      )
+  ) |>
+  mutate(betrag_avg = betrag / bestand) |>
+  arrange(pick(everything()))
+```
+
+Mit der Leistungskorrektur steigt die Prognose um 4.3% auf 3'795.80 CHF.
+Gegenüber den korrigierten Durchschnittsleistungen 2016 (4'027.11 CHF) ist das
+eine Abnahme um 5.7%. Das GLM liegt auch hier 2.7% unter dem linearen Modell
+(3'902.94 CHF).
+
+# Einfache Regression mir Vorjahresleistungen
+
+Für jeden Versicherten wird wenn vorhanden die im nächstgelegensten Vorjahr
+bezogenen Leistungen in der Regression berücksichtigt.
+
+```{r reg-vj}
+reg_vj_modell <- lm(betrag_avg ~ ag_mod * sex + franchise + betrag_avg_vj, data = one)
+
+one_17$betrag_avg <- predict(reg_vj_modell, newdata = one_17)
+
+one |>
+  summarise(
+    betrag = sum(betrag),
+    bestand = sum(bestand),
+    .by = behj
+  ) |>
+  bind_rows(
+      summarise(one_17,
+        betrag = sum(betrag_avg * bestand),
+        bestand = sum(bestand),
+        .by = behj
+      )
+  ) |>
+  mutate(betrag_avg = betrag / bestand) |>
+  arrange(pick(everything()))
+```
