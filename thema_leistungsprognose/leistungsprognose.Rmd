@@ -66,16 +66,11 @@ library(tidyverse)
 >
 > Bemerkung: Aus der Vorlesung wissen Sie, dass es nicht trivial ist, ein Modell zu finden, welches den gewünschten statistischen Anforderungen (Verteilungsannahmen, Heteroskedastizität, etc.) gerecht wird. Um ein wirklich gutes Modell zu erstellen, braucht es viel Erfahrung, viel Zeit und auch deutlich mehr Daten, als im vorliegenden Datensatz zur Verfügung stehen. Sie dürfen sich also durchaus mit einfachen und / oder nicht perfekten Modellen begnügen. Beschreiben Sie aber kurz, wo die Probleme liegen.
 
-## Daten einlesen
+# Datenaufbereigung
 
-```{r daten}
-# Bestand, Merkmale und Leistungen 2013-2016, eine Zeile je vnr und behj
-one <- nanoparquet::read_parquet("../daten/dvrl_one.parquet") |>
-  as_tibble() |>
-  mutate(franchise = as.numeric(as.character(franchise)))
-
+```{r daten-einlesen}
 # Leistungen 2013-2016 zusätzlich nach Abrechnungsjahr (für die Abwicklung)
-vrl <- nanoparquet::read_parquet("../daten/dvrl.parquet") |>
+one <- nanoparquet::read_parquet("../daten/dvrl_one.parquet") |>
   as_tibble()
 
 # Bestand 2017, ohne Leistungen
@@ -83,5 +78,46 @@ one_17 <- read.csv2("../daten/daten_vrl-17.csv") |>
   as_tibble()
 ```
 
-## Daten vorbereiten
+Weil die jüngeren Jahre tendenziell unvollständig sind, werden sie mit den
+Faktoren aus *Thema Rückstellungen* vervollständigt. Wir verwenden die Quoten
+$\gamma_0 = 0.8313, \gamma_1 = 0.9970, \gamma_2 = 0.9987$ um die Leistungen zu
+vervollständigen, und nehmen an, dass die Nettoleistungsquoten näherungsweise
+den Bruttoleistungsquoten entsprechen.
+Als weitere Modellannahme nehmen wir eine exogene Teuerung von 3% jährlich an.
 
+```{r daten-vorbereiten}
+one <- one |>
+  mutate(
+    betrag_ult = case_when(
+      behj == "2016" ~ betrag * 1.03 / 0.8313,
+      behj == "2015" ~ betrag * 1.03^2 / 0.9970,
+      behj == "2014" ~ betrag * 1.03^3 / 0.9987,
+      behj == "2013" ~ betrag * 1.03^4,
+      .unmatched = "error"
+    ),
+    ag_red = if_else(alter >= 71, "71-75", ag)
+  )
+
+one_17 <- one_17 |>
+  mutate(
+    ag_red = if_else(alter >= 71, "71-75", ag)
+  )
+```
+
+Jetzt liegen die Bruttoleistungen in Behandlungssicht ohne
+Abrechnungsverzerrungen und nach 2017 geteuert vor.
+
+# Einfache Lineare Regression
+
+Als erstes verwenden wir das lineare Regressionsmodell aus dem Übungsblatt
+
+```{r lin-reg}
+lin_reg <- lm(betrag_ult ~ ag_red * sex + franchise, data = one)
+summary(lin_reg)
+```
+
+Damit erhält man eine Leistungsprognose für das Jahr 2017
+
+```{r lin-reg-prog}
+lin_reg_pred <- predict(lin_reg, newdata = one_17)
+```
